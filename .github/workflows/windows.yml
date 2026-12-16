@@ -1,0 +1,45 @@
+# Windows 自用构建：推送到 build/windows 分支时打 NSIS 安装包，产物在本次运行页面的 Artifacts 里下载。
+# 没有更新签名私钥，所以这里不生成自动更新包（安装包本身不受影响）。
+name: Windows 构建
+
+on:
+  push:
+    branches: [build/windows]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+
+      - run: npm ci
+
+      - name: 后端测试
+        run: cargo test --locked
+        working-directory: src-tauri
+
+      - name: 构建安装包
+        shell: bash
+        run: npx tauri build --bundles nsis --config '{"bundle":{"createUpdaterArtifacts":false}}'
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AURORA-Windows-x64
+          path: src-tauri/target/release/bundle/nsis/*-setup.exe
+          if-no-files-found: error
